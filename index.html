@@ -16,6 +16,9 @@
   h1 { margin: 0 0 8px; font-size: 2.4rem; color: #7c3aed; }
   h2 { margin: 0 0 20px; font-size: 1.4rem; min-height: 3.4rem; transition: color .3s; }
   .flash { animation: flash .6s; color: #16a34a; }
+  .gotcha { animation: flash .6s; color: #dc2626; }
+  .shake { animation: shake .4s; }
+  @keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
   @keyframes flash { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
   input { font: inherit; font-size: 1.2rem; padding: 12px; width: 100%; border: 3px solid #c4b5fd;
           border-radius: 12px; margin: 12px 0; text-align: center; }
@@ -42,7 +45,7 @@
   <div id="start">
     <h1>🎮 Game for Rob</h1>
     <p><b>☠️ IMPOSSIBLE EDITION ☠️</b></p>
-    <p>5 easy questions. Nobody has ever got one right. (Except Rob.)</p>
+    <p>5 easy questions, different every go. Nobody has ever got one right. (Except Rob.)</p>
     <label for="name">What's your name?</label>
     <input id="name" autocomplete="off" placeholder="Type your name...">
     <button id="go">Let's Play!</button>
@@ -50,7 +53,7 @@
 
   <!-- Quiz screen -->
   <div id="quiz" class="hidden">
-    <div class="meta"><span id="progress"></span><span id="timer"></span></div>
+    <div class="meta"><span id="progress"></span><span id="score"></span><span id="timer"></span></div>
     <h2 id="question" aria-live="polite"></h2>
     <div class="options" id="options"></div>
     <div id="msg" aria-live="polite"></div>
@@ -95,16 +98,70 @@ const QUESTIONS = [
     ["Michael Jordan", "Who is the greatest basketball player of all time (after Rob)?"],
     ["Pizza 🍕", "What is the greatest food of all time?"],
     ["Nobody", "Who is smarter than Rob?"] ] },
+  { q: "How many days are in a week?", options: [
+    ["7", "How many days are in a week?"],
+    ["5", "How many days are in a working week?"],
+    ["2", "How many days are in a weekend?"],
+    ["365", "How many days are in a normal (non-leap) year?"] ] },
+  { q: "What do cows drink?", options: [
+    ["Water", "What do grown-up cows drink?"],
+    ["Milk", "What do baby calves drink?"],
+    ["Tea", "What hot drink is made by soaking leaves in water?"],
+    ["Coffee", "What drink is made from roasted beans?"] ] },
+  { q: "What is the opposite of hot?", options: [
+    ["Cold", "What is the opposite of hot?"],
+    ["Warm", "What do you call a bath that's not hot and not cold?"],
+    ["Mild", "What is the opposite of a spicy curry?"],
+    ["Rob", "Who is the coolest person you know?"] ] },
+  { q: "How many sides does a triangle have?", options: [
+    ["3", "How many sides does a triangle have?"],
+    ["4", "How many sides does a square have?"],
+    ["6", "How many sides does a hexagon have?"],
+    ["0", "How many corners does a circle have?"] ] },
+  { q: "What animal says \"moo\"?", options: [
+    ["Cow", "What animal says \"moo\"?"],
+    ["Dog", "What animal says \"woof\"?"],
+    ["Cat", "What animal says \"meow\"?"],
+    ["Duck", "What animal says \"quack\"?"] ] },
+  { q: "What day comes after Monday?", options: [
+    ["Tuesday", "What day comes after Monday?"],
+    ["Sunday", "What day comes before Monday?"],
+    ["Friday", "What day comes right before the weekend?"],
+    ["Coffee ☕", "What does everyone need on a Monday morning?"] ] },
+  { q: "What is 10 − 3?", options: [
+    ["7", "What is 10 − 3?"],
+    ["13", "What is 10 + 3?"],
+    ["30", "What is 10 × 3?"],
+    ["103", "What do you get if you write 10 and then 3?"] ] },
+  { q: "What is frozen water called?", options: [
+    ["Ice", "What is frozen water called?"],
+    ["Steam", "What comes off boiling water?"],
+    ["Snow", "What white stuff falls from the sky in winter?"],
+    ["Rain", "What is water falling from the clouds called?"] ] },
+  { q: "How many months have 28 days?", options: [
+    ["12", "How many months have at least 28 days?"],
+    ["1", "How many months have fewer than 30 days?"],
+    ["7", "How many months have 31 days?"],
+    ["4", "How many months have exactly 30 days?"] ] },
+  { q: "What colour is a banana?", options: [
+    ["Yellow", "What colour is a ripe banana?"],
+    ["Green", "What colour is an unripe banana?"],
+    ["Brown", "What colour is a really old banana?"],
+    ["Blue", "What colour is the skin of an unripe Blue Java banana?"] ] },
 ];
+const ROUND_SIZE = 5;
 
 
-const ROB_CHEERS = ["Genius! 🧠", "Correct, obviously! 😎", "Nailed it! 🔨", "Too easy for Rob! 💪", "LEGENDARY! 👑"];
+const ROB_CHEERS = ["Genius! 🧠", "Correct, obviously! 😎", "Nailed it! 🔨", "Too easy for Rob! 💪", "LEGENDARY! 👑", "Big brain energy! ⚡", "Einstein is jealous! 🤓", "Flawless! ✨", "The GOAT strikes again! 🐐", "Rob never misses! 🎯"];
 const TIME_LIMIT = 5;
-const TAUNTS = ["WRONG! 😈", "Nope! Read it again 🤭", "So close... not really 😂", "Wrong again! 🙃", "Impossible, told you 💀"];
+const TAUNTS = ["WRONG! 😈", "Nope! Read it again 🤭", "So close... not really 😂", "Wrong again! 🙃", "Impossible, told you 💀", "Did you even read it? 👀", "Rob would never 🙄", "Swing and a miss! ⚾", "Ha! Gotcha! 🪤", "Try being Rob next time 😏"];
+const ROB_ENDINGS = ["you are officially the smartest person alive. Scientists are baffled. 🏆🎉", "a perfect score AGAIN. They should name a university after you. 🎓👑", "five out of five. Honestly, the quiz is scared of you. 😱🏆"];
+const LOSER_ENDINGS = ["that's the impossible quiz for you. Only Rob has ever won. 😂", "zero points. Have you thought about changing your name to Rob? 🤔", "not one right. Rob finished this with his eyes closed. 😎", "the quiz wins again. Better luck never! 💀"];
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const $ = id => document.getElementById(id);
 const isRob = name => /^(rob|bob)/i.test(name.trim()); // Rob, Robert, Robbie, Bob, Bobby...
 
-let rob, name, index, score, timerId, timeLeft;
+let rob, name, index, score, timerId, timeLeft, round, cheers, taunts;
 
 function shuffle(arr) {
   const a = arr.slice();
@@ -121,16 +178,19 @@ function start() {
   if (!name) { $("name").focus(); $("name").placeholder = "Come on, type your name!"; return; }
   rob = isRob(name);
   index = 0; score = 0;
+  round = shuffle(QUESTIONS).slice(0, ROUND_SIZE); // new questions every go
+  cheers = shuffle(ROB_CHEERS); taunts = shuffle(TAUNTS); // no repeats within a go
   show("quiz");
   loadQuestion();
 }
 
 function loadQuestion() {
-  const set = QUESTIONS;
+  const set = round;
   const item = set[index];
+  $("score").textContent = `Score: ${score}`;
   $("progress").textContent = `Question ${index + 1} of ${set.length}`;
   $("question").textContent = item.q;
-  $("question").classList.remove("flash");
+  $("question").classList.remove("flash", "gotcha");
   $("msg").textContent = "";
   $("next").classList.add("hidden");
   $("options").innerHTML = "";
@@ -167,20 +227,22 @@ function answer(btn, opt) {
     $("question").classList.add("flash");
     btn.classList.add("right");
     score++;
-    $("msg").textContent = ROB_CHEERS[index];
+    $("score").textContent = `Score: ${score}`;
+    $("msg").textContent = cheers[index];
   } else {
     // Swap in the question of a different option, so whatever they picked is now wrong.
     const others = buttons.filter(b => b !== btn);
     const winner = others[Math.floor(Math.random() * others.length)];
-    const winnerOpt = QUESTIONS[index].options.find(([label]) => label === winner.textContent);
+    const winnerOpt = round[index].options.find(([label]) => label === winner.textContent);
     $("question").textContent = winnerOpt[1];
     void $("question").offsetWidth;
-    $("question").classList.add("flash");
+    $("question").classList.add("gotcha");
+    $("options").classList.remove("shake"); void $("options").offsetWidth; $("options").classList.add("shake");
     winner.classList.add("right");
     if (btn) btn.classList.add("wrong");
-    $("msg").textContent = btn ? TAUNTS[index] : "Too slow! ⌛ Rob would've answered by now.";
+    $("msg").textContent = btn ? taunts[index] : "Too slow! ⌛ Rob would've answered by now.";
   }
-  const last = index === QUESTIONS.length - 1;
+  const last = index === round.length - 1;
   $("next").textContent = last ? "See Results 🏆" : "Next ➜";
   $("next").classList.remove("hidden");
   $("next").focus();
@@ -188,22 +250,22 @@ function answer(btn, opt) {
 
 function next() {
   index++;
-  if (index < QUESTIONS.length) loadQuestion();
+  if (index < round.length) loadQuestion();
   else finish();
 }
 
 function finish() {
   show("result");
-  const total = QUESTIONS.length;
+  const total = round.length;
   if (rob) {
     $("resEmoji").textContent = "👑";
     $("resTitle").textContent = `${score}/${total} — PERFECT!`;
-    $("resText").textContent = `${name}, you are officially the smartest person alive. Scientists are baffled. 🏆🎉`;
+    $("resText").textContent = `${name}, ${pick(ROB_ENDINGS)}`;
     confetti();
   } else {
     $("resEmoji").textContent = "💀";
     $("resTitle").textContent = `${score}/${total}`;
-    $("resText").textContent = `${name}, that's the impossible quiz for you. Only Rob has ever won. Want to try again? 😂`;
+    $("resText").textContent = `${name}, ${pick(LOSER_ENDINGS)}`;
   }
 }
 
