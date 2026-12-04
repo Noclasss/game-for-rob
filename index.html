@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Game for Rob</title>
+<title>Game for Rob: Impossible Edition</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
@@ -38,13 +38,17 @@
 </head>
 <body>
 <div class="card">
+  <!-- Start screen -->
   <div id="start">
     <h1>🎮 Game for Rob</h1>
-    <p>5 questions. Only a true genius can win.</p>
+    <p><b>☠️ IMPOSSIBLE EDITION ☠️</b></p>
+    <p>5 easy questions. Nobody has ever got one right. (Except Rob.)</p>
     <label for="name">What's your name?</label>
     <input id="name" autocomplete="off" placeholder="Type your name...">
     <button id="go">Let's Play!</button>
   </div>
+
+  <!-- Quiz screen -->
   <div id="quiz" class="hidden">
     <div class="meta"><span id="progress"></span><span id="timer"></span></div>
     <h2 id="question" aria-live="polite"></h2>
@@ -52,6 +56,8 @@
     <div id="msg" aria-live="polite"></div>
     <button id="next" class="hidden">Next ➜</button>
   </div>
+
+  <!-- Result screen -->
   <div id="result" class="hidden">
     <div class="big" id="resEmoji"></div>
     <h1 id="resTitle"></h1>
@@ -59,8 +65,11 @@
     <button id="again">Play Again</button>
   </div>
 </div>
+
 <script>
-const ROB_QUESTIONS = [
+// Each option carries the question that makes it correct.
+// Rob: his pick's question is shown. Everyone else: another option's question is shown, so they are always wrong.
+const QUESTIONS = [
   { q: "What is 2 + 2?", options: [
     ["4", "What is 2 + 2?"],
     ["22", "What do you get if you write a 2 next to another 2?"],
@@ -87,26 +96,26 @@ const ROB_QUESTIONS = [
     ["Pizza 🍕", "What is the greatest food of all time?"],
     ["Nobody", "Who is smarter than Rob?"] ] },
 ];
-const HARD_QUESTIONS = [
-  { q: "What is 17 × 23?", options: ["391", "381", "401", "371"] },
-  { q: "What is the 10th digit of pi after the decimal point?", options: ["5", "3", "8", "9"] },
-  { q: "Which element has atomic number 74?", options: ["Tungsten", "Tantalum", "Rhenium", "Osmium"] },
-  { q: "In what year did Constantinople fall to the Ottomans?", options: ["1453", "1492", "1204", "1066"] },
-  { q: "What is the smallest prime number greater than 100?", options: ["101", "103", "107", "109"] },
-];
+
+
 const ROB_CHEERS = ["Genius! 🧠", "Correct, obviously! 😎", "Nailed it! 🔨", "Too easy for Rob! 💪", "LEGENDARY! 👑"];
-const TIME_LIMIT = 10;
+const TIME_LIMIT = 5;
+const TAUNTS = ["WRONG! 😈", "Nope! Read it again 🤭", "So close... not really 😂", "Wrong again! 🙃", "Impossible, told you 💀"];
 const $ = id => document.getElementById(id);
-const isRob = name => /^(rob|bob)/i.test(name.trim());
+const isRob = name => /^(rob|bob)/i.test(name.trim()); // Rob, Robert, Robbie, Bob, Bobby...
+
 let rob, name, index, score, timerId, timeLeft;
+
 function shuffle(arr) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+
 function show(screen) {
   ["start", "quiz", "result"].forEach(s => $(s).classList.toggle("hidden", s !== screen));
 }
+
 function start() {
   name = $("name").value.trim();
   if (!name) { $("name").focus(); $("name").placeholder = "Come on, type your name!"; return; }
@@ -115,8 +124,9 @@ function start() {
   show("quiz");
   loadQuestion();
 }
+
 function loadQuestion() {
-  const set = rob ? ROB_QUESTIONS : HARD_QUESTIONS;
+  const set = QUESTIONS;
   const item = set[index];
   $("progress").textContent = `Question ${index + 1} of ${set.length}`;
   $("question").textContent = item.q;
@@ -124,15 +134,16 @@ function loadQuestion() {
   $("msg").textContent = "";
   $("next").classList.add("hidden");
   $("options").innerHTML = "";
-  const opts = rob
-    ? shuffle(item.options.map(([label, fixedQ]) => ({ label, fixedQ })))
-    : shuffle(item.options.map((label, i) => ({ label, correct: i === 0 })));
+
+  const opts = shuffle(item.options.map(([label, fixedQ]) => ({ label, fixedQ })));
+
   opts.forEach(opt => {
     const b = document.createElement("button");
     b.textContent = opt.label;
     b.onclick = () => answer(b, opt);
     $("options").appendChild(b);
   });
+
   clearInterval(timerId);
   if (rob) { $("timer").textContent = "⏱️ No rush, champ"; return; }
   timeLeft = TIME_LIMIT;
@@ -143,60 +154,59 @@ function loadQuestion() {
     if (timeLeft <= 0) answer(null, null);
   }, 1000);
 }
+
 function answer(btn, opt) {
   clearInterval(timerId);
   const buttons = [...$("options").children];
   buttons.forEach(b => b.disabled = true);
+
   if (rob) {
+    // Rewrite the question so Rob's answer is right.
     $("question").textContent = opt.fixedQ;
-    void $("question").offsetWidth;
+    void $("question").offsetWidth; // restart animation
     $("question").classList.add("flash");
     btn.classList.add("right");
     score++;
     $("msg").textContent = ROB_CHEERS[index];
   } else {
-    const correctLabel = HARD_QUESTIONS[index].options[0];
-    buttons.forEach(b => { if (b.textContent === correctLabel) b.classList.add("right"); });
-    if (opt && opt.correct) { score++; $("msg").textContent = "Correct! 😮"; }
-    else {
-      if (btn) btn.classList.add("wrong");
-      $("msg").textContent = opt ? `Wrong! It was ${correctLabel} 😈` : `Time's up! It was ${correctLabel} ⌛`;
-    }
+    // Swap in the question of a different option, so whatever they picked is now wrong.
+    const others = buttons.filter(b => b !== btn);
+    const winner = others[Math.floor(Math.random() * others.length)];
+    const winnerOpt = QUESTIONS[index].options.find(([label]) => label === winner.textContent);
+    $("question").textContent = winnerOpt[1];
+    void $("question").offsetWidth;
+    $("question").classList.add("flash");
+    winner.classList.add("right");
+    if (btn) btn.classList.add("wrong");
+    $("msg").textContent = btn ? TAUNTS[index] : "Too slow! ⌛ Rob would've answered by now.";
   }
-  const last = index === (rob ? ROB_QUESTIONS : HARD_QUESTIONS).length - 1;
+  const last = index === QUESTIONS.length - 1;
   $("next").textContent = last ? "See Results 🏆" : "Next ➜";
   $("next").classList.remove("hidden");
   $("next").focus();
 }
+
 function next() {
   index++;
-  if (index < (rob ? ROB_QUESTIONS : HARD_QUESTIONS).length) loadQuestion();
+  if (index < QUESTIONS.length) loadQuestion();
   else finish();
 }
+
 function finish() {
   show("result");
-  const total = (rob ? ROB_QUESTIONS : HARD_QUESTIONS).length;
+  const total = QUESTIONS.length;
   if (rob) {
     $("resEmoji").textContent = "👑";
     $("resTitle").textContent = `${score}/${total} — PERFECT!`;
     $("resText").textContent = `${name}, you are officially the smartest person alive. Scientists are baffled. 🏆🎉`;
     confetti();
   } else {
-    const msgs = [
-      ["💀", "Ouch. Maybe let Rob have a go?"],
-      ["😬", "Rough. Rob would've got them all."],
-      ["🤔", "Not bad... but you're no Rob."],
-      ["😐", "Decent! Still not Rob-level though."],
-      ["😲", "So close! Only Rob gets perfect."],
-      ["🤯", "Wow, perfect! ...Are you sure you're not Rob?"],
-    ];
-    const [emoji, text] = msgs[score];
-    $("resEmoji").textContent = emoji;
+    $("resEmoji").textContent = "💀";
     $("resTitle").textContent = `${score}/${total}`;
-    $("resText").textContent = `${name}: ${text}`;
-    if (score === total) confetti();
+    $("resText").textContent = `${name}, that's the impossible quiz for you. Only Rob has ever won. Want to try again? 😂`;
   }
 }
+
 function confetti() {
   const bits = ["🎉", "🎊", "⭐", "👑", "🏆", "✨"];
   for (let i = 0; i < 60; i++) {
@@ -210,6 +220,7 @@ function confetti() {
     setTimeout(() => s.remove(), 7000);
   }
 }
+
 $("go").onclick = start;
 $("name").addEventListener("keydown", e => { if (e.key === "Enter") start(); });
 $("next").onclick = next;
