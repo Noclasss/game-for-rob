@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game for Rob</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         font-family: "Comic Sans MS", "Trebuchet MS", sans-serif; overflow: hidden;
+         background: linear-gradient(135deg, #ff6ec4, #7873f5, #4ade80); background-size: 400% 400%;
+         animation: bg 12s ease infinite; }
+  @keyframes bg { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+  .card { background: #fff; border-radius: 24px; padding: 32px; width: min(92vw, 560px);
+          box-shadow: 0 20px 50px rgba(0,0,0,.3); text-align: center; position: relative; z-index: 1; }
+  h1 { margin: 0 0 8px; font-size: 2.4rem; color: #7c3aed; }
+  h2 { margin: 0 0 20px; font-size: 1.4rem; min-height: 3.4rem; transition: color .3s; }
+  .flash { animation: flash .6s; color: #16a34a; }
+  @keyframes flash { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  input { font: inherit; font-size: 1.2rem; padding: 12px; width: 100%; border: 3px solid #c4b5fd;
+          border-radius: 12px; margin: 12px 0; text-align: center; }
+  button { font: inherit; font-size: 1.1rem; padding: 12px 20px; border: none; border-radius: 12px;
+           cursor: pointer; background: #7c3aed; color: #fff; transition: transform .1s; }
+  button:hover:not(:disabled) { transform: scale(1.04); }
+  button:disabled { cursor: default; }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .options button { background: #ede9fe; color: #3b0764; min-height: 64px; }
+  .options button.right { background: #22c55e; color: #fff; }
+  .options button.wrong { background: #ef4444; color: #fff; }
+  .meta { display: flex; justify-content: space-between; color: #6b7280; margin-bottom: 12px; }
+  #msg { min-height: 1.6rem; margin: 16px 0 8px; font-size: 1.2rem; font-weight: bold; }
+  #next { margin-top: 8px; }
+  .hidden { display: none !important; }
+  .big { font-size: 4rem; margin: 8px 0; }
+  .confetti { position: fixed; top: -40px; font-size: 2rem; animation: fall linear forwards; pointer-events: none; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+<div class="card">
+  <div id="start">
+    <h1>🎮 Game for Rob</h1>
+    <p>5 questions. Only a true genius can win.</p>
+    <label for="name">What's your name?</label>
+    <input id="name" autocomplete="off" placeholder="Type your name...">
+    <button id="go">Let's Play!</button>
+  </div>
+  <div id="quiz" class="hidden">
+    <div class="meta"><span id="progress"></span><span id="timer"></span></div>
+    <h2 id="question" aria-live="polite"></h2>
+    <div class="options" id="options"></div>
+    <div id="msg" aria-live="polite"></div>
+    <button id="next" class="hidden">Next ➜</button>
+  </div>
+  <div id="result" class="hidden">
+    <div class="big" id="resEmoji"></div>
+    <h1 id="resTitle"></h1>
+    <p id="resText"></p>
+    <button id="again">Play Again</button>
+  </div>
+</div>
+<script>
+const ROB_QUESTIONS = [
+  { q: "What is 2 + 2?", options: [
+    ["4", "What is 2 + 2?"],
+    ["22", "What do you get if you write a 2 next to another 2?"],
+    ["5", "What is 2 + 3?"],
+    ["Fish 🐟", "What swims in the sea and is definitely not a number?"] ] },
+  { q: "What colour is the sky?", options: [
+    ["Blue", "What colour is the sky on a sunny day?"],
+    ["Green", "What colour is grass?"],
+    ["Plaid", "What pattern is on a lumberjack's shirt?"],
+    ["Rob-coloured", "What colour is the sky in the Kingdom of Rob?"] ] },
+  { q: "How many legs does a spider have?", options: [
+    ["8", "How many legs does a spider have?"],
+    ["6", "How many legs does an insect have?"],
+    ["2", "How many legs does Rob have?"],
+    ["1000", "How many legs does the name \"millipede\" promise?"] ] },
+  { q: "What is the capital of France?", options: [
+    ["Paris", "What is the capital of France?"],
+    ["London", "What is the capital of England?"],
+    ["Rome", "What is the capital of Italy?"],
+    ["Robville", "What is the capital of Rob's secret country?"] ] },
+  { q: "Who is the greatest of all time?", options: [
+    ["Rob", "Who is the greatest of all time?"],
+    ["Michael Jordan", "Who is the greatest basketball player of all time (after Rob)?"],
+    ["Pizza 🍕", "What is the greatest food of all time?"],
+    ["Nobody", "Who is smarter than Rob?"] ] },
+];
+const HARD_QUESTIONS = [
+  { q: "What is 17 × 23?", options: ["391", "381", "401", "371"] },
+  { q: "What is the 10th digit of pi after the decimal point?", options: ["5", "3", "8", "9"] },
+  { q: "Which element has atomic number 74?", options: ["Tungsten", "Tantalum", "Rhenium", "Osmium"] },
+  { q: "In what year did Constantinople fall to the Ottomans?", options: ["1453", "1492", "1204", "1066"] },
+  { q: "What is the smallest prime number greater than 100?", options: ["101", "103", "107", "109"] },
+];
+const ROB_CHEERS = ["Genius! 🧠", "Correct, obviously! 😎", "Nailed it! 🔨", "Too easy for Rob! 💪", "LEGENDARY! 👑"];
+const TIME_LIMIT = 10;
+const $ = id => document.getElementById(id);
+const isRob = name => /^(rob|bob)/i.test(name.trim());
+let rob, name, index, score, timerId, timeLeft;
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function show(screen) {
+  ["start", "quiz", "result"].forEach(s => $(s).classList.toggle("hidden", s !== screen));
+}
+function start() {
+  name = $("name").value.trim();
+  if (!name) { $("name").focus(); $("name").placeholder = "Come on, type your name!"; return; }
+  rob = isRob(name);
+  index = 0; score = 0;
+  show("quiz");
+  loadQuestion();
+}
+function loadQuestion() {
+  const set = rob ? ROB_QUESTIONS : HARD_QUESTIONS;
+  const item = set[index];
+  $("progress").textContent = `Question ${index + 1} of ${set.length}`;
+  $("question").textContent = item.q;
+  $("question").classList.remove("flash");
+  $("msg").textContent = "";
+  $("next").classList.add("hidden");
+  $("options").innerHTML = "";
+  const opts = rob
+    ? shuffle(item.options.map(([label, fixedQ]) => ({ label, fixedQ })))
+    : shuffle(item.options.map((label, i) => ({ label, correct: i === 0 })));
+  opts.forEach(opt => {
+    const b = document.createElement("button");
+    b.textContent = opt.label;
+    b.onclick = () => answer(b, opt);
+    $("options").appendChild(b);
+  });
+  clearInterval(timerId);
+  if (rob) { $("timer").textContent = "⏱️ No rush, champ"; return; }
+  timeLeft = TIME_LIMIT;
+  $("timer").textContent = `⏱️ ${timeLeft}s`;
+  timerId = setInterval(() => {
+    timeLeft--;
+    $("timer").textContent = `⏱️ ${timeLeft}s`;
+    if (timeLeft <= 0) answer(null, null);
+  }, 1000);
+}
+function answer(btn, opt) {
+  clearInterval(timerId);
+  const buttons = [...$("options").children];
+  buttons.forEach(b => b.disabled = true);
+  if (rob) {
+    $("question").textContent = opt.fixedQ;
+    void $("question").offsetWidth;
+    $("question").classList.add("flash");
+    btn.classList.add("right");
+    score++;
+    $("msg").textContent = ROB_CHEERS[index];
+  } else {
+    const correctLabel = HARD_QUESTIONS[index].options[0];
+    buttons.forEach(b => { if (b.textContent === correctLabel) b.classList.add("right"); });
+    if (opt && opt.correct) { score++; $("msg").textContent = "Correct! 😮"; }
+    else {
+      if (btn) btn.classList.add("wrong");
+      $("msg").textContent = opt ? `Wrong! It was ${correctLabel} 😈` : `Time's up! It was ${correctLabel} ⌛`;
+    }
+  }
+  const last = index === (rob ? ROB_QUESTIONS : HARD_QUESTIONS).length - 1;
+  $("next").textContent = last ? "See Results 🏆" : "Next ➜";
+  $("next").classList.remove("hidden");
+  $("next").focus();
+}
+function next() {
+  index++;
+  if (index < (rob ? ROB_QUESTIONS : HARD_QUESTIONS).length) loadQuestion();
+  else finish();
+}
+function finish() {
+  show("result");
+  const total = (rob ? ROB_QUESTIONS : HARD_QUESTIONS).length;
+  if (rob) {
+    $("resEmoji").textContent = "👑";
+    $("resTitle").textContent = `${score}/${total} — PERFECT!`;
+    $("resText").textContent = `${name}, you are officially the smartest person alive. Scientists are baffled. 🏆🎉`;
+    confetti();
+  } else {
+    const msgs = [
+      ["💀", "Ouch. Maybe let Rob have a go?"],
+      ["😬", "Rough. Rob would've got them all."],
+      ["🤔", "Not bad... but you're no Rob."],
+      ["😐", "Decent! Still not Rob-level though."],
+      ["😲", "So close! Only Rob gets perfect."],
+      ["🤯", "Wow, perfect! ...Are you sure you're not Rob?"],
+    ];
+    const [emoji, text] = msgs[score];
+    $("resEmoji").textContent = emoji;
+    $("resTitle").textContent = `${score}/${total}`;
+    $("resText").textContent = `${name}: ${text}`;
+    if (score === total) confetti();
+  }
+}
+function confetti() {
+  const bits = ["🎉", "🎊", "⭐", "👑", "🏆", "✨"];
+  for (let i = 0; i < 60; i++) {
+    const s = document.createElement("span");
+    s.className = "confetti";
+    s.textContent = bits[i % bits.length];
+    s.style.left = Math.random() * 100 + "vw";
+    s.style.animationDuration = 2 + Math.random() * 3 + "s";
+    s.style.animationDelay = Math.random() * 1.5 + "s";
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 7000);
+  }
+}
+$("go").onclick = start;
+$("name").addEventListener("keydown", e => { if (e.key === "Enter") start(); });
+$("next").onclick = next;
+$("again").onclick = () => { $("name").value = ""; show("start"); $("name").focus(); };
+</script>
+</body>
+</html>
