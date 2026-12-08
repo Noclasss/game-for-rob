@@ -13,7 +13,7 @@
           --violet: #8b5cf6; --pink: #ec4899; --green: #22c55e; --red: #ef4444; }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
-         padding: 16px; font-family: "Outfit", system-ui, sans-serif; color: var(--text); overflow: hidden;
+         padding: 16px; font-family: "Outfit", system-ui, sans-serif; color: var(--text); overflow-x: hidden;
          background: radial-gradient(ellipse at top, #1e1050 0%, var(--bg) 60%) fixed; }
   /* drifting stage lights */
   body::before, body::after { content: ""; position: fixed; width: 60vmax; height: 60vmax; border-radius: 50%;
@@ -99,6 +99,22 @@
   .confetti { position: fixed; top: -20px; width: 10px; height: 16px; border-radius: 2px; z-index: 2; pointer-events: none; animation: fall linear forwards; }
   @keyframes fall { to { transform: translateY(110vh) rotate(900deg); } }
 
+  .board { margin: 4px 0 22px; text-align: left; }
+  .board h3 { font-family: "Bungee", "Outfit", sans-serif; font-weight: 400; font-size: 1.05rem; letter-spacing: .08em; color: var(--gold); margin: 0 0 12px; text-align: center; }
+  #board { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+  #board li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 6px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+  #board li.me { border-color: var(--gold); box-shadow: 0 0 18px rgba(251,191,36,.25); }
+  #board .rank { width: 30px; text-align: center; font-weight: 800; color: var(--muted); }
+  #board .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  #board .pts { font-weight: 800; color: var(--gold); }
+  #board .del { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 9px; font-size: .9rem; color: var(--muted); background: transparent; border: 1px solid var(--line); box-shadow: none; }
+  #board .del:hover:not(:disabled) { color: #fff; background: var(--red); border-color: var(--red); transform: none; box-shadow: none; filter: none; }
+  #board .empty { justify-content: center; color: var(--muted); }
+  .plea { margin-top: 12px; padding: 14px; border-radius: 14px; text-align: center; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.4); }
+  .plea p { margin: 0; line-height: 1.4; }
+  .plea input { margin: 10px 0; }
+  .plea button { width: 100%; }
+
   @media (max-width: 420px) { .card { padding: 28px 18px; } .options { gap: 10px; } .options button { font-size: 1rem; } .meta { font-size: .8rem; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
     #timebar.run { animation-duration: var(--t) !important; } }
@@ -132,6 +148,15 @@
     <div class="big" id="resEmoji"></div>
     <h1 id="resTitle"></h1>
     <p id="resText"></p>
+    <div class="board">
+      <h3>🏆 Leaderboard</h3>
+      <ol id="board"></ol>
+      <div id="plea" class="plea hidden">
+        <p id="pleaText"></p>
+        <input id="pleaIn" autocomplete="off" placeholder="Type it here..." aria-label="Type: Rob is the best">
+        <button id="pleaGo">Delete it</button>
+      </div>
+    </div>
     <button id="again">Play Again</button>
   </div>
 </div>
@@ -227,6 +252,11 @@ const LOSER_ENDINGS = ["that's the impossible quiz for you. Only Rob has ever wo
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const $ = id => document.getElementById(id);
 const isRob = name => /^(rob|bob)/i.test(name.trim()); // Rob, Robert, Robbie, Bob, Bobby...
+
+const BOARD_KEY = "gameForRobBoard";
+const isLeslie = name => /^(leslie|lesley|les)\b/i.test(name.trim());
+const saidIt = text => /rob\s+is\s+the\s+best/i.test(text);
+let board = [], lastId, pendingDelete;
 
 let rob, name, index, score, timerId, timeLeft, round, cheers, taunts;
 
@@ -340,6 +370,66 @@ function finish() {
     $("resTitle").textContent = `${score}/${total}`;
     $("resText").textContent = `${name}, ${pick(LOSER_ENDINGS)}`;
   }
+  board = loadBoard();
+  lastId = Date.now();
+  board.push({ id: lastId, name, score, total });
+  board.sort((a, b) => b.score - a.score || a.id - b.id);
+  board = board.slice(0, 50);
+  saveBoard();
+  $("plea").classList.add("hidden");
+  renderBoard();
+}
+
+// Per-device leaderboard; storage can be blocked (private mode), so never let it break the game.
+function loadBoard() {
+  try { return JSON.parse(localStorage.getItem(BOARD_KEY)) || []; } catch { return []; }
+}
+function saveBoard() {
+  try { localStorage.setItem(BOARD_KEY, JSON.stringify(board)); } catch {}
+}
+
+function renderBoard() {
+  const ol = $("board");
+  ol.innerHTML = "";
+  if (!board.length) { ol.innerHTML = '<li class="empty">No scores yet</li>'; return; }
+  board.slice(0, 10).forEach((e, i) => {
+    const li = document.createElement("li");
+    if (e.id === lastId) li.className = "me";
+    const rank = document.createElement("span"); rank.className = "rank"; rank.textContent = ["🥇", "🥈", "🥉"][i] || i + 1;
+    const who = document.createElement("span"); who.className = "who"; who.textContent = e.name;
+    const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = `${e.score}/${e.total}`;
+    const del = document.createElement("button"); del.className = "del"; del.textContent = "✕";
+    del.setAttribute("aria-label", `Delete ${e.name}'s score`);
+    del.onclick = () => removeEntry(e.id);
+    li.append(rank, who, pts, del);
+    ol.appendChild(li);
+  });
+}
+
+function removeEntry(id) {
+  if (isLeslie(name)) { // Leslie has to earn it
+    pendingDelete = id;
+    $("pleaText").textContent = `Nice try, ${name}. Type "Rob is the best" to delete it. 😏`;
+    $("pleaIn").value = "";
+    $("plea").classList.remove("hidden");
+    $("pleaIn").focus();
+    return;
+  }
+  board = board.filter(e => e.id !== id);
+  saveBoard();
+  renderBoard();
+}
+
+function plead() {
+  if (!saidIt($("pleaIn").value)) {
+    $("pleaText").textContent = "That's not what I asked for. 😤 Type \"Rob is the best\".";
+    $("plea").classList.remove("shake"); void $("plea").offsetWidth; $("plea").classList.add("shake");
+    return;
+  }
+  board = board.filter(e => e.id !== pendingDelete);
+  saveBoard();
+  renderBoard();
+  $("plea").classList.add("hidden");
 }
 
 function confetti() {
@@ -359,6 +449,8 @@ function confetti() {
 $("go").onclick = start;
 $("name").addEventListener("keydown", e => { if (e.key === "Enter") start(); });
 $("next").onclick = next;
+$("pleaGo").onclick = plead;
+$("pleaIn").addEventListener("keydown", e => { if (e.key === "Enter") plead(); });
 $("again").onclick = () => { $("name").value = ""; show("start"); $("name").focus(); };
 </script>
 </body>
